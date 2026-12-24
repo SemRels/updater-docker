@@ -10,13 +10,26 @@ import (
 	"os"
 	"strings"
 
+	"github.com/SemRels/semrel-api/sdk"
 	plugin "github.com/SemRels/updater-docker/internal/plugin"
 )
 
-const pluginSchemaVersion = 1
+const (
+	pluginName          = "updater-docker"
+	pluginSchemaVersion = 1
+)
+
+// version is set at build time via -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
-	os.Exit(run(os.Stdout, os.Stderr, os.Getenv))
+	sdk.Serve(sdk.Plugin{
+		Name:           pluginName,
+		Version:        version,
+		SchemaVersion:  pluginSchemaVersion,
+		SupportsDryRun: true,
+		Updater:        &updaterServer{stderr: os.Stderr},
+	})
 }
 
 func run(stdout, stderr io.Writer, getenv func(string) string) int {
@@ -31,10 +44,7 @@ func run(stdout, stderr io.Writer, getenv func(string) string) int {
 	}
 	version = strings.TrimPrefix(version, "v")
 
-	file := getenv("SEMREL_PLUGIN_FILE")
-	if file == "" {
-		file = "Dockerfile"
-	}
+	file := targetFile(getenv)
 	image := getenv("SEMREL_PLUGIN_IMAGE")
 	registry := getenv("SEMREL_PLUGIN_REGISTRY")
 
@@ -60,4 +70,11 @@ func run(stdout, stderr io.Writer, getenv func(string) string) int {
 
 	_, _ = fmt.Fprintf(stdout, "updater-docker: updated %s to version %s\n", file, version)
 	return 0
+}
+
+func targetFile(getenv func(string) string) string {
+	if file := getenv("SEMREL_PLUGIN_FILE"); file != "" {
+		return file
+	}
+	return "Dockerfile"
 }
